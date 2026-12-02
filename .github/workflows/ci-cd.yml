@@ -13,6 +13,26 @@ jobs:
   ci:
     name: Build & Test
     runs-on: ubuntu-latest
+
+    # A real PostgreSQL for the ledger integration/concurrency tests.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: wallet
+          POSTGRES_PASSWORD: wallet
+          POSTGRES_DB: walletcore_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wallet -d walletcore_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      TEST_DATABASE_URL: postgres://wallet:wallet@localhost:5432/walletcore_test?sslmode=disable
+
     steps:
       - uses: actions/checkout@v4
 
@@ -31,8 +51,11 @@ jobs:
       - name: Build
         run: go build ./...
 
-      - name: Test
-        run: go test ./...
+      - name: Apply database schema
+        run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/000001_init.up.sql
+
+      - name: Test (with race detector)
+        run: go test ./... -race -count=1
 
       - name: Docker image builds
         run: docker build -t walletcore:ci .

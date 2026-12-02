@@ -23,9 +23,12 @@ and **concurrency-safe balance updates** under load.
 
 ## ✨ Why this design (the interesting parts)
 
-> These invariants are **enforced in code today** and verified end-to-end on
-> Docker: top-up and transfer are both idempotent and double-entry, and transfers
-> lock both accounts (`SELECT … FOR UPDATE`) and reject overdrafts.
+> These invariants are **enforced in code** and **proven by concurrency tests**
+> that run in CI against a real PostgreSQL with the race detector
+> ([`internal/wallet/transfer_concurrency_test.go`](internal/wallet/transfer_concurrency_test.go)):
+> hundreds of simultaneous transfers conserve money exactly, 50 concurrent
+> withdrawals from an under-funded wallet never overdraw it, and a retry-storm on
+> a single idempotency key moves money exactly once.
 
 | Concern | How WalletCore handles it |
 |---|---|
