@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"walletcore/internal/config"
 	"walletcore/internal/wallet"
@@ -34,6 +35,9 @@ func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
 
 	// Standard middleware stack.
+	// metricsMiddleware is first so it observes the final status code of every
+	// request (including a 500 written by Recoverer) and records its latency.
+	r.Use(metricsMiddleware)
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Logger)
@@ -41,8 +45,9 @@ func (s *Server) Router() http.Handler {
 	r.Use(middleware.Timeout(15 * time.Second))
 
 	// Operational endpoints.
-	r.Get("/healthz", s.handleHealthz) // liveness: is the process up?
-	r.Get("/readyz", s.handleReadyz)   // readiness: can we reach the DB?
+	r.Get("/healthz", s.handleHealthz)     // liveness: is the process up?
+	r.Get("/readyz", s.handleReadyz)       // readiness: can we reach the DB?
+	r.Handle("/metrics", promhttp.Handler()) // Prometheus scrape endpoint
 
 	// Versioned API.
 	r.Route("/api/v1", func(r chi.Router) {
